@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn OC Success Highlighter
 // @namespace    https://xoke.org/
-// @version      5.9
+// @version      5.10
 // @run-at       document-end
 // @description  Highlights low success OC participants, stalled OCs, missing items, and flying/traveling members holding up the OC, with a summary panel
 // @author       Xoke
@@ -705,7 +705,10 @@
                 const position = getPositionName(slot) || 'Unknown role';
                 const crimeName = getCrimeName(getOCCard(slot)) || 'Unknown crime';
                 const successRate = getSuccessRate(slot);
-                lowSuccess.push({ name, profileUrl, detail: `${position} - ${crimeName}: ${successRate}%` });
+                const threshold = parseInt(slot.dataset.ocThreshold, 10);
+                const gap = successRate !== null && threshold > successRate
+                    ? ` (${threshold - successRate}% off ${threshold}%)` : '';
+                lowSuccess.push({ name, profileUrl, detail: `${position} - ${crimeName}: ${successRate}%${gap}` });
             }
         });
 
@@ -734,7 +737,7 @@
                 rowEl.appendChild(span);
             }
             if (entry.detail) {
-                rowEl.appendChild(document.createTextNode(' — ' + entry.detail));
+                rowEl.appendChild(document.createTextNode(' - ' + entry.detail));
             }
         } else {
             rowEl.appendChild(document.createTextNode(entry.detail));
@@ -1042,6 +1045,8 @@
             // Highlight if below threshold (0 means never highlight)
             const threshold = getThreshold(level, getOCCard(slot), slot);
             if (threshold > 0 && successRate < threshold) {
+                // Remembered for the summary panel's "N% off" text
+                slot.dataset.ocThreshold = threshold;
                 if (currentTag !== 'lowSuccess') {
                     applyHighlight(slot, HIGHLIGHT_OUTLINE, HIGHLIGHT_BOX_SHADOW, 'lowSuccess');
                     debugLog('Low success slot: Level', level, 'Success', successRate + '%');
