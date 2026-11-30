@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn OC Success Highlighter
 // @namespace    https://xoke.org/
-// @version      5.7
+// @version      5.8
 // @run-at       document-end
 // @description  Highlights low success OC participants, stalled OCs, missing items, and flying/traveling members holding up the OC, with a summary panel
 // @author       Xoke
@@ -209,13 +209,23 @@
     // Get the crime name from a crime card element
     function getCrimeName(crimeCard) {
         if (!crimeCard) return null;
-        // Try common class patterns for the crime title
-        // Torn also uses title___-style classes for the countdown timer
-        // (e.g. "00:02:21:06"), so skip any candidate that isn't a real name.
-        const selectors = ['[class*="crimeName___"]', '[class*="title___"]', '[class*="name___"]'];
+        const inSlot = el => el && el.closest('[class*="wrapper___"][class*="success"], [class*="slotHeader___"]');
+        // 1. Most reliable: any text in the card (outside role slots) that
+        //    matches a crime name from the config
+        const known = new Set(Object.keys(remoteConfig).map(normalizeKey));
+        const walker = document.createTreeWalker(crimeCard, NodeFilter.SHOW_TEXT);
+        let node;
+        while ((node = walker.nextNode())) {
+            if (inSlot(node.parentElement)) continue;
+            const text = node.textContent.trim();
+            if (text && known.has(normalizeKey(text))) return text;
+        }
+        // 2. Fallback: common title classes. Torn also uses title___-style
+        //    classes for the countdown timer, so skip timer-like text.
+        const selectors = ['[class*="panelTitle___"]', '[class*="crimeName___"]', '[class*="title___"]', '[class*="name___"]'];
         for (const sel of selectors) {
             for (const el of crimeCard.querySelectorAll(sel)) {
-                if (el.closest('[class*="slotHeader___"], [class*="wrapper___"][class*="success"]')) continue;
+                if (inSlot(el)) continue;
                 const text = el.textContent.trim();
                 if (text && /[a-z]/i.test(text) && !/^[\d:\s]+$/.test(text)) return text;
             }
