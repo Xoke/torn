@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn OC Success Highlighter
 // @namespace    https://xoke.org/
-// @version      5.8
+// @version      5.9
 // @run-at       document-end
 // @description  Highlights low success OC participants, stalled OCs, missing items, and flying/traveling members holding up the OC, with a summary panel
 // @author       Xoke
@@ -209,9 +209,15 @@
     // Get the crime name from a crime card element
     function getCrimeName(crimeCard) {
         if (!crimeCard) return null;
+        // 1. The crime title lives in <p class="panelTitle___..."> inside the
+        //    scenario panel. (The title___ element near it is the countdown
+        //    timer, e.g. "00:02:11:59", so never use a bare title___ match.)
+        const titleEl = crimeCard.querySelector('[class*="panelTitle___"]');
+        const title = titleEl && titleEl.textContent.trim();
+        if (title) return title;
         const inSlot = el => el && el.closest('[class*="wrapper___"][class*="success"], [class*="slotHeader___"]');
-        // 1. Most reliable: any text in the card (outside role slots) that
-        //    matches a crime name from the config
+        // 2. Any text in the card (outside role slots) that matches a crime
+        //    name from the config
         const known = new Set(Object.keys(remoteConfig).map(normalizeKey));
         const walker = document.createTreeWalker(crimeCard, NodeFilter.SHOW_TEXT);
         let node;
@@ -220,9 +226,8 @@
             const text = node.textContent.trim();
             if (text && known.has(normalizeKey(text))) return text;
         }
-        // 2. Fallback: common title classes. Torn also uses title___-style
-        //    classes for the countdown timer, so skip timer-like text.
-        const selectors = ['[class*="panelTitle___"]', '[class*="crimeName___"]', '[class*="title___"]', '[class*="name___"]'];
+        // 3. Fallback: other title classes, skipping timer-like text.
+        const selectors = ['[class*="crimeName___"]','[class*="title___"]', '[class*="name___"]'];
         for (const sel of selectors) {
             for (const el of crimeCard.querySelectorAll(sel)) {
                 if (inSlot(el)) continue;
