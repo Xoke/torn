@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn OC Success Highlighter
 // @namespace    https://xoke.org/
-// @version      5.6
+// @version      5.7
 // @run-at       document-end
 // @description  Highlights low success OC participants, stalled OCs, missing items, and flying/traveling members holding up the OC, with a summary panel
 // @author       Xoke
@@ -210,11 +210,28 @@
     function getCrimeName(crimeCard) {
         if (!crimeCard) return null;
         // Try common class patterns for the crime title
-        const nameEl = crimeCard.querySelector('[class*="title___"]') ||
-                       crimeCard.querySelector('[class*="name___"]') ||
-                       crimeCard.querySelector('[class*="crimeName___"]');
-        if (!nameEl) return null;
-        return nameEl.textContent.trim() || null;
+        // Torn also uses title___-style classes for the countdown timer
+        // (e.g. "00:02:21:06"), so skip any candidate that isn't a real name.
+        const selectors = ['[class*="crimeName___"]', '[class*="title___"]', '[class*="name___"]'];
+        for (const sel of selectors) {
+            for (const el of crimeCard.querySelectorAll(sel)) {
+                if (el.closest('[class*="slotHeader___"], [class*="wrapper___"][class*="success"]')) continue;
+                const text = el.textContent.trim();
+                if (text && /[a-z]/i.test(text) && !/^[\d:\s]+$/.test(text)) return text;
+            }
+        }
+        return null;
+    }
+
+    // Case/whitespace-insensitive lookup so "Dish it Out" matches "Dish It Out"
+    function normalizeKey(s) {
+        return String(s).toLowerCase().replace(/\s+/g, ' ').trim();
+    }
+
+    function findConfigKey(obj, name) {
+        if (Object.prototype.hasOwnProperty.call(obj, name)) return name;
+        const target = normalizeKey(name);
+        return Object.keys(obj).find(k => normalizeKey(k) === target);
     }
 
     // Get the position/role name from a slot element, normalized to match config format
@@ -246,9 +263,14 @@
     function getThreshold(level, crimeCard, slotElement) {
         const crimeName = getCrimeName(crimeCard);
         const positionName = getPositionName(slotElement);
-        if (GM_getValue(REMOTE_CONFIG_USE_KEY, true) && crimeName && positionName && remoteConfig[crimeName]) {
-            const posThreshold = remoteConfig[crimeName][positionName];
-            if (typeof posThreshold === 'number') return posThreshold;
+        if (GM_getValue(REMOTE_CONFIG_USE_KEY, true) && crimeName && positionName) {
+            const crimeKey = findConfigKey(remoteConfig, crimeName);
+            const roles = crimeKey ? remoteConfig[crimeKey] : null;
+            if (roles && typeof roles === 'object') {
+                const roleKey = findConfigKey(roles, positionName);
+                const posThreshold = roleKey ? roles[roleKey] : undefined;
+                if (typeof posThreshold === 'number') return posThreshold;
+            }
         }
         return thresholds[level] ?? 0;
     }
