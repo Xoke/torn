@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Store Sell Highlighter
 // @namespace    https://xoke.org/
-// @version      1.2
+// @version      1.3
 // @description  Highlights items worth selling to a store instead of at market value, with a button to tick them all (needs TornTools for market values)
 // @author       Xoke
 // @match        https://www.torn.com/bigalgunshop.php*
@@ -52,6 +52,21 @@
             opacity: 0.35;
         }
         .torn-ssh-lock:hover, .torn-ssh-kept .torn-ssh-lock { opacity: 1; }
+
+        .torn-ssh-stack { float: right; margin-right: 6px; }
+        .torn-ssh-kept .torn-ssh-stack { display: none; }
+        .torn-ssh-stack button {
+            margin-left: 4px;
+            padding: 2px 6px;
+            background: #333;
+            border: 1px solid #555;
+            border-radius: 3px;
+            color: #ddd;
+            cursor: pointer;
+            font-size: 11px;
+            line-height: 1.2;
+        }
+        .torn-ssh-stack button:hover { background: #2a6; color: #fff; }
 
         #torn-ssh-bar {
             display: flex;
@@ -115,6 +130,22 @@
         return row.querySelector('li.amount input[type="checkbox"]');
     }
 
+    function getAmountInput(row) {
+        return row.querySelector('li.amount input[type="text"]');
+    }
+
+    function getQuantity(row) {
+        return readNumber(row.querySelector('.count')) || 1;
+    }
+
+    // Torn copies the visible box into a hidden field on an input event, and
+    // enables its Sell Items button on keyup, so fire both as if it was typed.
+    function setAmount(input, amount) {
+        input.value = amount ? String(amount) : '';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('keyup', { bubbles: true }));
+    }
+
     // Weapon/armour bonuses (Poison, Shock...) aren't reflected in market value.
     function hasBonus(row) {
         return Array.from(row.querySelectorAll('li.bonus i[class*="bonus-attachment-"]'))
@@ -136,7 +167,10 @@
             keep[id] = nameEl ? nameEl.textContent.trim() : id;
             getRows().forEach(function (other) {
                 const box = getCheckbox(other);
-                if (other.dataset.item === id && box && box.checked) box.click();
+                const input = getAmountInput(other);
+                if (other.dataset.item !== id) return;
+                if (box && box.checked) box.click();
+                if (input && input.value) setAmount(input, 0);
             });
         }
         GM_setValue(KEEP_STORAGE, keep);
@@ -164,6 +198,38 @@
         lock.title = kept ? 'Keeping these: click to allow selling' : 'Keep these: never tick them to sell';
     }
 
+    // All / -1 / -2 buttons that fill in a stack's amount. Clicking the same
+    // one again clears it.
+    function updateStackButtons(row) {
+        const desc = row.querySelector('li.desc');
+        if (!desc || !getAmountInput(row)) return;
+        let group = desc.querySelector('.torn-ssh-stack');
+        if (!group) {
+            group = document.createElement('span');
+            group.className = 'torn-ssh-stack';
+            [0, 1, 2].forEach(function (leave) {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.textContent = leave ? '-' + leave : 'All';
+                btn.title = leave ? 'Sell all but ' + leave : 'Sell the whole stack';
+                btn.addEventListener('click', function (e) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const input = getAmountInput(row);
+                    const amount = getQuantity(row) - leave;
+                    const current = parseInt(input.value.replace(/[^\d]/g, ''), 10);
+                    setAmount(input, current === amount ? 0 : amount);
+                });
+                group.appendChild(btn);
+            });
+            desc.prepend(group);
+        }
+        const quantity = getQuantity(row);
+        Array.from(group.children).forEach(function (btn, leave) {
+            btn.style.display = quantity > leave ? '' : 'none';
+        });
+    }
+
     function evaluateRow(row) {
         if (isKept(row)) return { type: 'kept' };
 
@@ -185,7 +251,7 @@
         let text = 'Store pays ' + formatMoney(r.store) + ', market value ' + formatMoney(r.market) +
             ' (' + formatDiff(r.diff) + ' each)';
         if (r.type === 'bonus') text += '. Has a bonus, so it may be worth far more: not ticked by the button';
-        else if (!getCheckbox(row)) text += '. Stack: enter the amount yourself';
+        else if (!getCheckbox(row)) text += '. Stack: use the All / -1 / -2 buttons';
         return text;
     }
 
@@ -258,6 +324,7 @@
             row.classList.toggle('torn-ssh-bonus', r.type === 'bonus');
             row.classList.toggle('torn-ssh-kept', r.type === 'kept');
             updateLock(row);
+            updateStackButtons(row);
             if (r.type) row.title = describe(r, row);
             else row.removeAttribute('title');
 
@@ -279,7 +346,7 @@
             return;
         }
         let text = 'Worth selling here: ' + formatMoney(total) + ' (' + formatDiff(diff) + ' vs market value)';
-        if (stacks) text += ', plus ' + stacks + ' stack' + (stacks === 1 ? '' : 's') + ' to enter yourself';
+        if (stacks) text += ', plus ' + stacks + ' stack' + (stacks === 1 ? '' : 's') + ' (use the row buttons)';
         const listed = parseInt(list.dataset.total, 10) || rows.length;
         if (rows.length < listed) text += '. ' + rows.length + ' of ' + listed + ' rows loaded';
         setText(statusEl, text);
