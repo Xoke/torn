@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Store Sell Highlighter
 // @namespace    https://xoke.org/
-// @version      1.1
+// @version      1.2
 // @description  Highlights items worth selling to a store instead of at market value, with a button to tick them all (needs TornTools for market values)
 // @author       Xoke
 // @match        https://www.torn.com/bigalgunshop.php*
@@ -40,13 +40,10 @@
 
         .sell-items-list > li.torn-ssh-kept { background: rgba(70, 130, 220, 0.22) !important; }
 
-        .sell-items-list li.desc { position: relative; }
         .torn-ssh-lock {
-            position: absolute;
-            top: 50%;
-            right: 3px;
-            transform: translateY(-50%);
-            padding: 2px 3px;
+            margin: 0 4px 0 0;
+            padding: 2px;
+            vertical-align: middle;
             background: none;
             border: none;
             cursor: pointer;
@@ -159,7 +156,8 @@
                 e.stopPropagation();
                 toggleKeep(row);
             });
-            desc.appendChild(lock);
+            // Before the name: the bonus icons cover the right side of this cell
+            desc.prepend(lock);
         }
         const kept = isKept(row);
         setText(lock, kept ? '🔒' : '🔓');
